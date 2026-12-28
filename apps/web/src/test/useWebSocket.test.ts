@@ -281,3 +281,23 @@ describe('cleanup', () => {
     expect(ws.readyState).toBe(WebSocket.CLOSED)
   })
 })
+
+it('ignores delayed messages and closes from the previous session', () => {
+  const { result, rerender } = renderHook((url: string) => useWebSocket(url), {
+    initialProps: 'ws://localhost/one'
+  })
+  const previous = getLatestWs()
+  const handler = vi.fn()
+  result.current.subscribe(handler)
+  rerender('ws://localhost/two')
+  const active = getLatestWs()
+  act(() => {
+    active.simulateOpen()
+    previous.simulateMessage({ private: true })
+    previous.simulateClose()
+    vi.advanceTimersByTime(5000)
+  })
+  expect(handler).not.toHaveBeenCalled()
+  expect(result.current.status).toBe('connected')
+  expect(getLatestWs()).toBe(active)
+})

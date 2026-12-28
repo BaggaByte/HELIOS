@@ -16,6 +16,7 @@ export function useWebSocket<T = any>(url: string, options: UseWebSocketOptions 
   const ws = useRef<WebSocket | null>(null);
   const reconnectAttempts = useRef(0);
   const reconnectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const generation = useRef(0);
   const isMounted = useRef(true);
 
   // Set is faster than Array for adding/removing handlers
@@ -25,33 +26,37 @@ export function useWebSocket<T = any>(url: string, options: UseWebSocketOptions 
   const connect = useCallback(async () => {
     if (!isMounted.current || !enabled || !url) return;
 
+    const attempt = ++generation.current;
+    const current = () => isMounted.current && attempt === generation.current;
     setStatus('connecting');
     let finalUrl = url;
     const token = localStorage.getItem('helios_token');
     if (token) {
       try {
         const data = await apiClient.post<{ticket: string}>('/auth/ws-ticket', {});
-        finalUrl += (finalUrl.includes('?') ? '&' : '?') + `ticket=${data.ticket}`;
-      } catch (err) {
-        console.error('[WS] Failed to authenticate WebSocket', err);
+        finalUrl += (finalUrl.includes('?') ? '&' : '?') + `ticket=${encodeURIComponent(data.ticket)}`;
+      } catch {
+        if (!current()) return;
+        console.error('[WS] Failed to authenticate WebSocket');
         setStatus('error');
         return;
       }
     }
 
-    if (!isMounted.current) return;
+    if (!current()) return;
 
     const socket = new WebSocket(finalUrl);
     ws.current = socket;
 
     socket.onopen = () => {
-      if (!isMounted.current) return;
+      if (!current()) return;
       setStatus('connected');
       reconnectAttempts.current = 0;
       console.log('[WS] Connected');
     };
 
     socket.onmessage = (event) => {
+      if (!current()) return;
       try {
         const data = JSON.parse(event.data) as T;
         messageHandlers.current.forEach(handler => handler(data));
@@ -61,7 +66,7 @@ export function useWebSocket<T = any>(url: string, options: UseWebSocketOptions 
     };
 
     socket.onclose = () => {
-      if (!isMounted.current) return;
+      if (!current()) return;
       setStatus('disconnected');
       console.log('[WS] Disconnected');
 
@@ -77,7 +82,7 @@ export function useWebSocket<T = any>(url: string, options: UseWebSocketOptions 
     };
 
     socket.onerror = (error) => {
-      if (!isMounted.current) return;
+      if (!current()) return;
       setStatus('error');
       console.error('[WS] Error', error);
       socket.close(); // Trigger onclose to start reconnect logic
@@ -98,9 +103,12 @@ export function useWebSocket<T = any>(url: string, options: UseWebSocketOptions 
 
     return () => {
       isMounted.current = false;
+      generation.current++;
+      reconnectAttempts.current = 0;
       if (reconnectTimeout.current) clearTimeout(reconnectTimeout.current);
       if (ws.current) {
         ws.current.close();
+        ws.current = null;
       }
     };
   }, [connect, enabled, url]);
