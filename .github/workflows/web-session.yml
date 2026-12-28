@@ -1,0 +1,21 @@
+name: Browser session regression tests
+on:
+  push:
+    branches: [release/readiness]
+  pull_request:
+    paths: ['apps/web/src/hooks/useWebSocket.ts', 'apps/web/src/test/**', '.github/workflows/web-session.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts --no-audit
+      - run: npm test --workspace=apps/web
+      - run: npm run build
