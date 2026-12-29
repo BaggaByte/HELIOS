@@ -2,6 +2,10 @@
 
 HELIOS is a local-first, AI-assisted cybersecurity platform designed to automate and augment penetration testing, vulnerability scanning, and threat modeling workflows. It provides an offline-capable, privacy-first alternative to cloud-based security agents.
 
+## Release status
+
+A successful branch build alone does not qualify this repository for release. The frontend checks are required on every build. Backend lint, format and type checks and desktop format and Clippy failures are listed in the job summary. On version tags these checks are mandatory before a draft can be built. Signing and clean-device acceptance must be verified separately.
+
 ## Project Structure
 
 - `apps/web/` - React frontend UI (Zustand, Vite)
